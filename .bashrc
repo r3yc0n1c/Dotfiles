@@ -1,6 +1,11 @@
 # ~/.bashrc: executed by bash(1) for non-login shells.
 # see /usr/share/doc/bash/examples/startup-files (in the package bash-doc)
-# for examples
+
+# --- Animated Welcome Banner (Plays once on first Foot open) ---
+if [[ -z "$WELCOME_SHOWN" && -z "$TMUX" && -x "$HOME/.foot-banner" ]]; then
+  export WELCOME_SHOWN=1
+  "$HOME/.foot-banner"
+fi
 
 # If not running interactively, don't do anything
 case $- in
@@ -85,7 +90,13 @@ fi
 export FZF_DEFAULT_COMMAND='fdfind --type f --strip-cwd-prefix --hidden --follow --exclude .git'
 export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
 export FZF_ALT_C_COMMAND='fdfind --type d --strip-cwd-prefix --hidden --follow --exclude .git'
-eval "$(fzf --bash)"
+export BAT_THEME="Catppuccin Mocha"
+export FZF_DEFAULT_OPTS=" \
+--color=bg+:#313244,bg:#1e1e2e,spinner:#f5e0dc,hl:#f38ba8 \
+--color=fg:#cdd6f4,header:#f38ba8,info:#cba6f7,pointer:#f5e0dc \
+--color=marker:#b4befe,fg+:#cdd6f4,prompt:#cba6f7,hl+:#f38ba8 \
+--color=selected-bg:#45475a \
+--multi"
 
 # --- Carapace (600+ CLI completions) ---
 export CARAPACE_BRIDGES='zsh,fish,bash,inshellisense'
@@ -95,5 +106,10 @@ source <(carapace _carapace)
 eval "$(zoxide init bash)"
 eval "$(starship init bash)"
 
+# Atuin takes Ctrl+R and Up Arrow
 [ -f "$HOME/.atuin/bin/env" ] && . "$HOME/.atuin/bin/env"
 eval "$(atuin init bash)"
+
+# FZF skips Ctrl+R (leaving it to Atuin) and claims Ctrl+T & Alt+C
+export FZF_CTRL_R_COMMAND=""
+eval "$(fzf --bash)"
