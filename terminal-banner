@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+import sys, time, os, platform, shutil
+from datetime import datetime
+
+DEFAULT_PATH = os.path.expanduser("~/r3yc0n1c-ascii-art.txt")
+
+# Catppuccin Mocha gradient (Mauve -> Lavender -> Blue -> Sapphire -> Teal)
+GRADIENT = [
+    (203, 166, 247),
+    (191, 174, 249),
+    (180, 190, 254),
+    (158, 185, 252),
+    (137, 180, 250),
+    (125, 190, 243),
+    (116, 199, 236),
+    (148, 226, 213),
+]
+
+# ANSI Catppuccin Mocha helpers
+MAUVE   = "\033[1;38;2;203;166;247m"
+BLUE    = "\033[1;38;2;137;180;250m"
+TEAL    = "\033[38;2;148;226;213m"
+GREEN   = "\033[38;2;166;227;161m"
+YELLOW  = "\033[38;2;249;226;175m"
+PEACH   = "\033[38;2;250;179;135m"
+RED     = "\033[38;2;243;139;168m"
+PINK    = "\033[38;2;245;194;231m"
+TEXT    = "\033[38;2;205;214;244m"
+OVERLAY = "\033[38;2;108;112;134m"
+RESET   = "\033[0m"
+
+def get_sys_info():
+    now = datetime.now().strftime("%a %d %b · %I:%M %p")
+    kernel = platform.release().split("-")[0]
+
+    try:
+        with open("/proc/uptime") as f:
+            mins = int(float(f.read().split()[0]) // 60)
+        hrs, m = divmod(mins, 60)
+        uptime = f"{hrs}h {m}m" if hrs else f"{m}m"
+    except Exception:
+        uptime = "N/A"
+
+    try:
+        with open("/proc/meminfo") as f:
+            mem = {line.split(":")[0]: int(line.split()[1]) for line in f}
+        used_gb = (mem["MemTotal"] - mem["MemAvailable"]) / 1048576
+        total_gb = mem["MemTotal"] / 1048576
+        ram = f"{used_gb:.1f} / {total_gb:.0f} GiB"
+    except Exception:
+        ram = "N/A"
+
+    try:
+        total, used, _ = shutil.disk_usage("/")
+        disk = f"{used // (2**30)} / {total // (2**30)} GiB"
+    except Exception:
+        disk = "N/A"
+
+    cpu = "Unknown CPU"
+    try:
+        with open("/proc/cpuinfo") as f:
+            for line in f:
+                if "model name" in line:
+                    cpu = line.split(":", 1)[1].strip()
+                    cpu = cpu.split("@")[0]  # Drops '@ 2.40GHz' cleanly
+                    for junk in ("(R)", "(TM)", "CPU", "Processor"):
+                        cpu = cpu.replace(junk, "")
+                    cpu = " ".join(cpu.split())
+                    break
+    except Exception:
+        pass
+
+    palette = (
+        f"{RED}● {PEACH}● {YELLOW}● {GREEN}● "
+        f"{TEAL}● {BLUE}● {MAUVE}● {PINK}●{RESET}"
+    )
+
+    return [
+        f"{MAUVE}rey{OVERLAY}@{BLUE}cosmos{RESET}",
+        f"{OVERLAY}─────────────────────────────{RESET}",
+        f"{YELLOW}  Time   {OVERLAY}│ {TEXT}{now}{RESET}",
+        f"{BLUE}  OS     {OVERLAY}│ {TEXT}Ubuntu 26.04 LTS{RESET}",
+        f"{TEAL}  Kernel {OVERLAY}│ {TEXT}{kernel}{RESET}",
+        f"{GREEN}  Uptime {OVERLAY}│ {TEXT}{uptime}{RESET}",
+        f"{PEACH}  CPU    {OVERLAY}│ {TEXT}{cpu}{RESET}",
+        f"{MAUVE}  Memory {OVERLAY}│ {TEXT}{ram}{RESET}",
+        f"{BLUE}  Disk   {OVERLAY}│ {TEXT}{disk}{RESET}",
+        f"{TEAL}  Term   {OVERLAY}│ {TEXT}foot + bash{RESET}",
+        f"",
+        f"{palette}",
+    ]
+
+def load_art(filepath):
+    if not os.path.isfile(filepath):
+        return ["(Add art to ~/.config/foot/banner.txt)"]
+    with open(filepath, "r", encoding="utf-8", errors="replace") as f:
+        # Strip standard spaces AND trailing empty Braille characters (\u2800)
+        lines = [line.rstrip("\r\n \t\u2800") for line in f]
+    while lines and not lines[0].strip(" \t\u2800"):
+        lines.pop(0)
+    while lines and not lines[-1].strip(" \t\u2800"):
+        lines.pop()
+    return lines or ["(Empty banner.txt)"]
+
+def color_for_line(idx, total, shift=0):
+    pos = int((idx / max(total, 1)) * len(GRADIENT))
+    return GRADIENT[(pos + shift) % len(GRADIENT)]
+
+def compose_rows(art, info, reveal_count, shift=0):
+    art_width = max((len(l) for l in art), default=20)
+    total_rows = max(len(art), len(info))
+    art_offset = (total_rows - len(art)) // 2
+    info_offset = (total_rows - len(info)) // 2
+
+    rows = []
+    for row in range(total_rows):
+        art_idx = row - art_offset
+        if 0 <= art_idx < len(art) and art_idx < reveal_count:
+            r, g, b = color_for_line(art_idx, len(art), shift)
+            padded = art[art_idx].ljust(art_width)
+            left = f"\033[38;2;{r};{g};{b}m{padded}{RESET}"
+        else:
+            left = " " * art_width
+
+        info_idx = row - info_offset
+        right = info[info_idx] if 0 <= info_idx < len(info) else ""
+        rows.append(f"\033[2K  {left}   {right}")
+    return rows
+
+def main():
+    filepath = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_PATH
+    art = load_art(filepath)
+    info = get_sys_info()
+    total_rows = max(len(art), len(info))
+    reveal_delay = min(0.03, 0.35 / max(len(art), 1))
+
+    sys.stdout.write("\033[?25l")
+    try:
+        for step in range(1, len(art) + 1):
+            rows = compose_rows(art, info, step, 0)
+            sys.stdout.write("\n".join(rows) + "\n")
+            sys.stdout.flush()
+            if step < len(art):
+                sys.stdout.write(f"\033[{total_rows}A")
+                time.sleep(reveal_delay)
+
+        for shift in range(1, 11):
+            sys.stdout.write(f"\033[{total_rows}A")
+            rows = compose_rows(art, info, len(art), shift)
+            sys.stdout.write("\n".join(rows) + "\n")
+            sys.stdout.flush()
+            time.sleep(0.04)
+        print()
+    finally:
+        sys.stdout.write("\033[?25h")
+        sys.stdout.flush()
+
+if __name__ == "__main__":
+    main()
